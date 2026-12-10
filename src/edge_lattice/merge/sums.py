@@ -15,10 +15,20 @@ class Reducer:
         self.sources: Counter = Counter()
         self.duplicates = 0
         self.masked = 0
+        self.ignored = 0
 
     def include(self, item: Fragment) -> None:
         if item.tile not in self.sums:
             raise ValueError(f"fragment for unknown tile: {item.tile}")
+        if item.base != self.blueprint.revision:
+            span = (item.offset, item.offset + len(item.data))
+            if all(code is None for code in item.data):
+                self.ignored += 1
+                return
+            raise ValueError(
+                f"fragment base {item.base!r} does not match blueprint {self.blueprint.revision!r} "
+                f"for {item.source}/{item.tile} at cells {span[0]}..{span[1]}"
+            )
         sums = self.sums[item.tile]
         weights = self.weights[item.tile]
         if item.offset + len(item.data) > len(sums):
@@ -48,4 +58,5 @@ class Reducer:
         tiles = {}
         for name, values in self.sums.items():
             tiles[name] = tuple(Cell(total, mass) for total, mass in zip(values, self.weights[name]))
-        return Reduction(self.blueprint.revision, tiles, self.duplicates, self.masked, dict(sorted(self.sources.items())))
+        return Reduction(self.blueprint.revision, tiles, self.duplicates, self.masked,
+                         dict(sorted(self.sources.items())), self.ignored)

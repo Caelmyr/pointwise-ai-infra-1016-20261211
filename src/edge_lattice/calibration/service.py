@@ -29,6 +29,37 @@ def plan_options(spec: Blueprint, vectors: dict) -> list[dict]:
     return options
 
 
+def choose_release(spec: Blueprint, vectors: dict, capacities: dict[str, frozenset[int]]) -> dict:
+    """Default release policy: quality first, then reach, then bytes.
+
+    Among encodings that fit the payload budget, prefer one that certifies the
+    ``fine`` lane, then one that opens on more enrolled readers, then the
+    smaller image.  Widths are never left to the operator.  A reader that cannot
+    decode the chosen image is deliberately left on its previous revision rather
+    than forcing a downgraded release for the whole fleet; its ordinary lane
+    keeps working on that older image.  If nothing fits the budget the error
+    names the shortfall instead of publishing a degraded artifact.
+    """
+    options = plan_options(spec, vectors)
+    scored = []
+    for option in options:
+        required = set(option["widths"].values())
+        certificate = option["certificate"]
+        scored.append({
+            "widths": option["widths"],
+            "size": option["size"],
+            "fits": option["fits"],
+            "fine": bool(certificate["fine_tiles"]),
+            "readers": [reader for reader, known in capacities.items() if required <= known],
+        })
+    in_budget = [row for row in scored if row["fits"]]
+    if not in_budget:
+        raise ValueError(f"no encoding fits payload budget of {spec.payload_budget} bytes: "
+                         f"smallest needs {min(row['size'] for row in scored)} bytes")
+    chosen = max(in_budget, key=lambda row: (row["fine"], len(row["readers"]), row["size"]))
+    return {"chosen": chosen, "candidates": scored}
+
+
 def contrast(spec: Blueprint, observed: dict, baseline: dict) -> list[dict]:
     differences = []
     for shape in spec.shapes:
@@ -50,6 +81,22 @@ def eligible_tiles(certificate: Certificate, lane: str) -> list[str]:
         if allowed:
             result.append(key)
     return sorted(result)
+
+
+def lane_report(certificate: dict, required_bits: set[int], firmware: str, capacities: dict) -> dict:
+    """What each query lane can do on a reader that opened this image."""
+    bits = capacities.get(firmware)
+    if bits is None:
+        raise ValueError(f"unknown firmware: {firmware}")
+    missing = sorted(set(required_bits) - set(bits), reverse=True)
+    if missing:
+        return {"firmware": firmware, "available": False, "missing_widths": missing,
+                "ordinary": False, "fine": False, "ordinary_tiles": [], "fine_tiles": []}
+    ordinary = sorted(key for key, row in certificate["tiles"].items() if row["ordinary"])
+    fine = sorted(key for key, row in certificate["tiles"].items() if row["fine"])
+    return {"firmware": firmware, "available": True, "missing_widths": [],
+            "ordinary": certificate["ordinary"], "fine": bool(fine),
+            "ordinary_tiles": ordinary, "fine_tiles": fine}
 
 
 def dot_error_bound(certificate: Certificate, tile: str, features: list):

@@ -24,6 +24,14 @@ def main(argv=None):
     start = choices.add_parser("seed")
     start.add_argument("blueprint", type=Path)
     start.add_argument("values", type=Path)
+    publish = choices.add_parser("publish")
+    publish.add_argument("blueprint", type=Path)
+    publish.add_argument("observations", type=Path)
+    publish.add_argument("revision")
+    deploy = choices.add_parser("deploy")
+    deploy.add_argument("window")
+    deploy.add_argument("revision")
+    deploy.add_argument("devices", nargs="+")
     registration = choices.add_parser("register")
     registration.add_argument("device")
     registration.add_argument("firmware")
@@ -37,8 +45,9 @@ def main(argv=None):
         query.add_argument("--lane", choices=("ordinary", "fine"), default="ordinary")
         if action == "score":
             query.add_argument("features", nargs="+")
-    for action in ("images", "fleet", "demo", "diagnose"):
+    for action in ("images", "fleet", "demo", "diagnose", "release"):
         choices.add_parser(action)
+    choices.add_parser("query").add_argument("device")
     transfer = choices.add_parser("transfer")
     move = transfer.add_mutually_exclusive_group(required=True)
     move.add_argument("--export", dest="revision")
@@ -95,12 +104,20 @@ def execute(tool, args):
             return operation(blueprint(args.blueprint), fragments(args.observations))
         case "seed":
             return tool.seed(blueprint(args.blueprint), json.loads(args.values.read_text(encoding="utf-8")))
+        case "publish":
+            return tool.release(blueprint(args.blueprint), args.revision, fragments(args.observations))
+        case "deploy":
+            return tool.deploy(args.window, args.revision, args.devices)
+        case "release":
+            return tool.releases.show()
         case "register":
             return tool.devices.register(args.device, args.firmware)
         case "install":
             return tool.devices.activate(args.device, args.revision)
         case "lookup":
             return tool.devices.lookup(args.device, args.tile, args.lane)
+        case "query":
+            return tool.devices.query(args.device)
         case "score":
             return tool.devices.score(args.device, args.tile, args.lane, args.features)
         case "images":

@@ -22,6 +22,7 @@ class Reduction:
     duplicates: int
     masked: int
     sources: dict[str, int]
+    ignored: int = 0
 
     def to_vectors(self) -> dict[str, tuple[Fraction, ...]]:
         vectors = {}
@@ -37,4 +38,4 @@ class Reduction:
             totals[name] = [{"support": cell.support, "weighted": str(cell.weighted),
                              "mean": None if cell.mean is None else str(cell.mean)} for cell in cells]
         return {"revision": self.revision, "cells": totals, "duplicates": self.duplicates,
-                "masked": self.masked, "sources": self.sources}
+                "masked": self.masked, "ignored": self.ignored, "sources": self.sources}

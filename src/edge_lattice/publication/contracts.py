@@ -16,5 +16,6 @@ class Prepared:
                 "support": None if self.numeric is None else self.numeric.sources}
 
 
-GET_ROUTES = ("/healthz", "/routes", "/images", "/fleet", "/diagnose")
-POST_ROUTES = ("/report", "/pack", "/register", "/install", "/lookup", "/score", "/options", "/replay", "/readiness", "/audit", "/quality", "/shortlist", "/window", "/verify")
+GET_ROUTES = ("/healthz", "/routes", "/images", "/fleet", "/diagnose", "/release")
+POST_ROUTES = ("/report", "/pack", "/publish", "/deploy", "/register", "/install", "/lookup", "/query", "/score",
+               "/options", "/replay", "/readiness", "/audit", "/quality", "/shortlist", "/window", "/verify")

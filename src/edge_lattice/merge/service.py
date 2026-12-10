@@ -15,6 +15,17 @@ def reduce(blueprint: Blueprint, data: Iterable[Fragment]) -> Reduction:
     return reduction.result()
 
 
+def coverage_gaps(result: Reduction, limit: int = 8) -> list[dict]:
+    """Locate every tile that cannot be published because cells lack support."""
+    gaps = []
+    for name, cells in result.by_tile.items():
+        missing = [index for index, cell in enumerate(cells) if cell.support == 0]
+        if missing:
+            gaps.append({"tile": name, "cells": len(missing), "coordinates": missing[:limit],
+                         "first": missing[0], "last": missing[-1]})
+    return gaps
+
+
 def support_map(result: Reduction) -> dict:
     support = {}
     for name, cells in result.by_tile.items():

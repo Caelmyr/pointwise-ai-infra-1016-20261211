@@ -56,11 +56,19 @@ class Ledger:
                 raise ValueError("device already registered with another firmware")
             return expected
 
-    def selection(self, key: str, revision: str) -> Device:
+    def selection(self, key: str, revision: str, eligible=None) -> Device:
+        """Point a device at a revision after ``eligible(Device)`` approves it.
+
+        The check runs under the device lock, so a concurrent firmware change
+        cannot slip between qualification and activation.  Rejected revisions
+        leave the journal untouched.
+        """
         with self.lock(key) as path:
             current = self.read(key)
             if current.installed == revision:
                 return current
+            if eligible is not None:
+                eligible(current)
             return self.save(path, replace(current, history=(*current.history, revision)))
 
     def fleet(self) -> tuple[Device, ...]:

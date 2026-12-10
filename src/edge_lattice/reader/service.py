@@ -5,7 +5,7 @@ from pathlib import Path
 from ..catalog.contracts import Bundle
 from ..catalog.service import Catalog
 from ..codec.service import decode_tile
-from ..tiles.service import number
+from ..tiles.service import name, number
 from .ledger import Ledger
 
 
@@ -17,9 +17,20 @@ class Fleet:
     def register(self, key: str, firmware: str) -> dict:
         return self.ledger.register(key, firmware).as_dict()
 
+    @staticmethod
+    def _qualifier(image: Bundle):
+        def eligible(device) -> None:
+            unsupported = set(image.required_widths) - device.bits
+            if unsupported:
+                raise ValueError(
+                    f"firmware {device.firmware} cannot decode widths {sorted(unsupported)}; "
+                    f"refusing to install {image.revision} and leaving {device.installed or 'no revision'} in place"
+                )
+        return eligible
+
     def activate(self, key: str, revision: str) -> dict:
-        self.catalog.load(revision)
-        return self.ledger.selection(key, revision).as_dict()
+        image = self.catalog.load(revision)
+        return self.ledger.selection(key, revision, self._qualifier(image)).as_dict()
 
     def installed(self, key: str) -> tuple[Bundle, dict]:
         device = self.ledger.read(key)
@@ -44,6 +55,16 @@ class Fleet:
         image, values = self._query_tile(key, tile, lane)
         return {"device": key, "revision": image.revision, "tile": tile, "lane": lane,
                 "values": [str(value) for value in values]}
+
+    def query(self, key: str) -> dict:
+        """Which lanes and tiles the currently installed image serves."""
+        image, status = self.installed(key)
+        ordinary = sorted(name for name, row in image.certificate["tiles"].items() if row["ordinary"])
+        fine = sorted(name for name, row in image.certificate["tiles"].items() if row["fine"])
+        return {"device": key, "firmware": status["firmware"], "revision": image.revision,
+                "widths": list(image.required_widths), "ordinary": {"available": image.certificate["ordinary"],
+                                                                   "tiles": ordinary},
+                "fine": {"available": bool(fine), "tiles": fine}}
 
     def score(self, key: str, tile: str, lane: str, query: list) -> dict:
         image, values = self._query_tile(key, tile, lane)
