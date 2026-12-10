@@ -1,0 +1,7 @@
+services:
+  app:
+    build: .
+    ports: ['21276:8080']
+    volumes: ['lattice-data:/lattice']
+volumes:
+  lattice-data:
